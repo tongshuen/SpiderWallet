@@ -25,8 +25,11 @@ class SpiderWalletApp:
         self.root.geometry("720x560")
         self.wallet = None
         self.current_chain = "btc"
+        self.api_server = None
+        self.pending_crypto_card = None
         self._build_ui()
         self._auto_load()
+        self._start_api_server()
 
     def _build_ui(self):
         # 顶部标题
@@ -197,8 +200,25 @@ class SpiderWalletApp:
             self.wallet = load_wallet(password)
             self._update_addresses()
             self.status_label.configure(text=f"已解锁: {self.wallet.name}")
+            # 检查是否有待处理的加密货币卡片（从 SpiderChat 跳转过来）
+            if self.pending_crypto_card:
+                card = self.pending_crypto_card
+                self.pending_crypto_card = None
+                messagebox.showinfo("来自 SpiderChat",
+                    f"货币: {card['currency']}\n地址: {card['address']}\n网络: {card['network']}")
         except Exception as e:
             messagebox.showerror("错误", f"解锁失败: {e}")
+
+    def _start_api_server(self):
+        """启动本地 API 服务器（用于 SpiderChat 联动）。"""
+        from wallet.api_server import WalletAPIServer, get_api_config
+        cfg = get_api_config()
+        if cfg["enabled"]:
+            self.api_server = WalletAPIServer(self, port=cfg["port"])
+            if self.api_server.start():
+                pass  # API 服务器已启动
+            else:
+                self.api_server = None
 
     def _update_addresses(self):
         if not self.wallet:
