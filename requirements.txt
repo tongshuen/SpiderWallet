@@ -1,0 +1,14 @@
+# SpiderWallet 依赖
+# 核心依赖（推荐安装）
+customtkinter>=5.0.0
+mnemonic>=0.20
+coincurve>=18.0.0
+pycryptodome>=3.18.0
+base58>=2.1.1
+
+# 说明：
+# - customtkinter 缺失时自动降级到 tkinter
+# - mnemonic 缺失时使用降级助记词方案
+# - coincurve 缺失时使用降级密钥方案
+# - pycryptodome 缺失时使用降级加密（不推荐用于生产）
+# - base58 用于 BTC/TRON 地址编码
