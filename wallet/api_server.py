@@ -2,9 +2,10 @@
 SpiderWallet — 本地 HTTP API 服务器。
 
 提供：
-- GET  /api/addresses  → 返回钱包中所有链的地址（用于 SpiderChat 地址自动补全）
-- POST /api/open        → 接收加密货币卡片信息，打开钱包并自动填充
-- GET  /api/info        → 钱包基本信息
+- GET  /api/addresses         → 返回钱包中所有链的地址（用于 SpiderChat 地址自动补全）
+- GET  /api/supported_chains  → 返回内置链 + 自定义链及其原生代币（SpiderChat 跳转前预检）
+- POST /api/open               → 接收加密货币卡片信息，打开钱包并自动填充
+- GET  /api/info               → 钱包基本信息
 """
 
 import json
@@ -51,6 +52,10 @@ class WalletAPIHandler(BaseHTTPRequestHandler):
                 if addr:
                     result.append({"chain": chain_id, "address": addr})
             self._send_json(200, {"addresses": result})
+            return
+
+        if path == "/api/supported_chains":
+            self._send_json(200, build_supported_chains(self.wallet_ref))
             return
 
         self._send_json(404, {"error": "not found"})
@@ -136,3 +141,41 @@ def save_api_config(enabled=True, port=8766):
     config = load_config()
     config["wallet_api"] = {"enabled": enabled, "port": port}
     save_config(config)
+
+
+def build_supported_chains(wallet_app=None) -> dict:
+    """
+    汇总钱包支持的全部链，供 SpiderChat 跳转前预检链/币支持。
+
+    返回 {"chains": [{"chain_id", "name", "symbol", "tokens": [...]}, ...]}
+
+    - 覆盖 BUILTIN_CHAINS（内置）+ registry.list_custom()（用户自定义）。
+      registry.list_all() 已合并两者。
+    - 每条链的 tokens 至少包含原生代币 symbol。
+    - 若钱包后续实现代币管理（wallet.tokens = {chain_id: [symbol,...]}），
+      已添加的代币合约/符号也会一并列出。
+    """
+    from wallet.chains import registry
+
+    # 钱包已添加的代币（若有代币管理），形态：{chain_id: [token_symbol, ...]}
+    extra_tokens = {}
+    wallet = getattr(wallet_app, "wallet", None) if wallet_app else None
+    if wallet is not None:
+        token_map = getattr(wallet, "tokens", None)
+        if isinstance(token_map, dict):
+            extra_tokens = token_map
+
+    chains_out = []
+    for chain in registry.list_all():
+        tokens = [chain.symbol]
+        for tok in extra_tokens.get(chain.chain_id, []):
+            if isinstance(tok, str) and tok and tok not in tokens:
+                tokens.append(tok)
+        chains_out.append({
+            "chain_id": chain.chain_id,
+            "name": chain.name,
+            "symbol": chain.symbol,
+            "tokens": tokens,
+        })
+
+    return {"chains": chains_out}
